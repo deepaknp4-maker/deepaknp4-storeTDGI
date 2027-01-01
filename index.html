@@ -155,7 +155,7 @@
                                 <th class="p-3 w-20">UOM</th>
                                 <th class="p-3 w-28">Location</th>
                                 <th class="p-3 w-20 text-right">SAP Qty</th>
-                                <th class="p-3 w-24 text-right">Available Stock</th>
+                                <th class="p-3 w-28 text-center">Available Stock</th>
                                 <th class="p-3 w-24 text-center">Status</th>
                                 <th class="p-3 w-24 text-center">Issued Qty</th>
                                 <th class="p-3 w-48">Remarks</th>
@@ -694,6 +694,15 @@
                     }
                 }
 
+                // Sample 2: Highlighted Badge Box ONLY for Available Stock
+                let physicalCellClass = 'bg-slate-50 border-slate-200 text-slate-400';
+                if (item.physicalQty !== '' && !isNaN(item.physicalQty)) {
+                    physicalCellClass = item.physicalQty > 0
+                        ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                        : 'bg-rose-50 border-rose-300 text-rose-700';
+                }
+                const physicalBadgeHtml = `<span class="inline-block min-w-[3.25rem] px-2.5 py-1 rounded-md border font-extrabold text-sm text-center ${physicalCellClass}">${displayPhysicalQty}</span>`;
+
                 let isRevealed = !!revealedItems[item.id];
                 let googleImageSearchUrl = `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(item.description)}`;
 
@@ -760,7 +769,7 @@
                     <td class="p-3 text-slate-500 whitespace-nowrap">${item.uom}</td>
                     <td class="p-3"><span class="bg-slate-100 text-slate-700 px-2 py-0.5 rounded text-xs border border-slate-200 whitespace-nowrap">${item.location || currentSheet}</span></td>
                     <td class="p-3 text-right font-semibold text-blue-700">${item.sapQty}</td>
-                    <td class="p-3 text-right font-semibold text-slate-700">${displayPhysicalQty}</td>
+                    <td class="p-3 text-center">${physicalBadgeHtml}</td>
                     <td class="p-3 text-center">${statusBadge}</td>
                     <td class="p-3 text-center">
                         <input type="number" min="0.01" step="any" value="${issuedInputVal}" ${issuedDisabledAttr} oninput="updateItemField(${item.id}, 'issuedQty', this.value)" placeholder="${hasPhysicalStock ? '0' : 'Locked'}" title="${hasPhysicalStock ? 'Enter Issued Qty' : 'Physical Stock is blank or 0'}" class="${issuedInputClass}">
