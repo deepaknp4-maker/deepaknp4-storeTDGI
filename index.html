@@ -149,13 +149,14 @@
                                 <th class="p-3 w-20 text-right">SAP Qty</th>
                                 <th class="p-3 w-24 text-right">Available Stock</th>
                                 <th class="p-3 w-24 text-center">Status</th>
+                                <th class="p-3 w-24 text-center">Issued Qty</th>
                                 <th class="p-3 w-48">Remarks</th>
                                 <th class="p-3 w-24 text-center">Action</th>
                             </tr>
                         </thead>
                         <tbody id="inventory-tbody" class="divide-y divide-slate-200">
                             <tr>
-                                <td colspan="11" class="py-16 px-6 text-left">
+                                <td colspan="12" class="py-16 px-6 text-left">
                                     <div class="flex flex-col items-start justify-start gap-3">
                                         <img src="loader.gif" alt="Loading..." class="w-40 h-40 md:w-56 md:h-56 object-contain">
                                         <span class="text-sm md:text-base font-bold text-slate-700">Connecting...</span>
@@ -278,7 +279,7 @@
         </div>
 
         <!-- =================================================================== -->
-        <!-- MODULE 3: TOOLS TRACKING (EXPIRY ALERT, RENEW, CERT UPLOAD/DOWNLOAD)-->
+        <!-- MODULE 3: TOOLS TRACKING (EXPIRY ALERT & RENEW)                     -->
         <!-- =================================================================== -->
         <div id="module-tools" class="hidden space-y-6">
 
@@ -289,7 +290,7 @@
                         <span class="text-xl">🚨</span>
                         <div>
                             <h3 class="font-bold text-base">Tools Expiring Within 1 Month / Expired Alert</h3>
-                            <p class="text-xs text-red-100">Tools expiring within 30 days or already expired are highlighted in red. Upload/replace certificate or renew expiry date.</p>
+                            <p class="text-xs text-red-100">Tools expiring within 30 days or already expired are highlighted in red. Renew expiry date when calibrated.</p>
                         </div>
                     </div>
                     <span id="expiring-tools-count" class="bg-white text-red-700 text-xs font-extrabold px-3 py-1 rounded-full">0 Alert</span>
@@ -369,7 +370,7 @@
                 <div class="p-4 bg-rose-50 border-b border-rose-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
                     <div>
                         <h3 class="font-bold text-rose-900 text-base">⏳ Issued Tools - Pending Return</h3>
-                        <p class="text-xs text-rose-700">Click Download Certificate if uploaded (disabled otherwise), Upload Cert to add/replace, or Return once received.</p>
+                        <p class="text-xs text-rose-700">Return tools once received back in the store.</p>
                     </div>
                     <span id="pending-tools-count" class="bg-rose-600 text-white text-xs font-bold px-3 py-1 rounded-full">0 Issued</span>
                 </div>
@@ -404,31 +405,6 @@
 
     </div>
 
-    <!-- Certificate Upload / Replace Modal -->
-    <div id="cert-upload-modal" class="hidden fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-        <div class="bg-white rounded-xl max-w-md w-full p-6 shadow-xl space-y-4">
-            <div class="flex justify-between items-center border-b border-slate-100 pb-3">
-                <h3 id="cert-modal-title" class="font-bold text-slate-800 text-base">📎 Upload Tool Certificate</h3>
-                <button onclick="closeCertUploadModal()" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
-            </div>
-            <div class="text-xs text-slate-600 bg-slate-50 p-3 rounded-lg space-y-1">
-                <div><span class="font-semibold">Tool:</span> <span id="cert-modal-tool-name">-</span></div>
-                <div><span class="font-semibold">Serial No / Code:</span> <span id="cert-modal-serial">-</span></div>
-            </div>
-            <div id="cert-replace-notice" class="hidden text-xs bg-amber-50 border border-amber-200 text-amber-800 p-2.5 rounded-lg">
-                ⚠️ A certificate already exists for this tool. Uploading a new file will automatically move the old file to Google Drive Trash to save storage.
-            </div>
-            <div>
-                <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Select PDF or Image *</label>
-                <input type="file" id="cert-file-input" accept=".pdf,.png,.jpg,.jpeg" class="w-full border border-slate-300 rounded-lg p-2 text-xs">
-            </div>
-            <div class="flex justify-end gap-2 pt-2">
-                <button onclick="closeCertUploadModal()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">Cancel</button>
-                <button id="btn-upload-cert" onclick="uploadCertificateToDrive()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white">Upload to Drive</button>
-            </div>
-        </div>
-    </div>
-
     <script>
         // Google Apps Script Web App URL
         const SCRIPT_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycby6Pt_NVgYwPkUbRueU64yj5yEE_QCvQyfJDmxBUsbFKbUfMnmRHdyXckSAt3RGvEYUmw/exec';
@@ -442,7 +418,6 @@
         let sampleLogs = [];
         let toolsMaster = [];
         let toolsLogs = [];
-        let certificatesMap = {};
 
         // Keep WhatsApp numbers in memory only (no Excel column changes)
         let sampleWhatsAppMap = {};
@@ -457,7 +432,6 @@
 
         let selectedSampleItem = null;
         let selectedToolItem = null;
-        let certUploadTarget = null;
 
         window.onload = function() {
             loadInventoryData();
@@ -510,12 +484,6 @@
             window.open(url, '_blank');
         }
 
-        function getCertKey(serialNo, productCode) {
-            const s = (serialNo || '').toString().trim();
-            if (s) return s;
-            return (productCode || '').toString().trim();
-        }
-
         // =====================================================================
         // MODULE NAVIGATION
         // =====================================================================
@@ -543,13 +511,12 @@
 
         async function preloadAllCatalogs() {
             try {
-                const [resMain, resQF, resSamples, resToolsMaster, resToolsLogs, resCerts] = await Promise.all([
+                const [resMain, resQF, resSamples, resToolsMaster, resToolsLogs] = await Promise.all([
                     fetch(`${SCRIPT_WEB_APP_URL}?sheet=${encodeURIComponent('Main Store')}`).then(r => r.json()).catch(() => []),
                     fetch(`${SCRIPT_WEB_APP_URL}?sheet=${encodeURIComponent('QF')}`).then(r => r.json()).catch(() => []),
                     fetch(`${SCRIPT_WEB_APP_URL}?sheet=${encodeURIComponent('Sample_Logs')}`).then(r => r.json()).catch(() => []),
                     fetch(`${SCRIPT_WEB_APP_URL}?sheet=${encodeURIComponent('Tools_Master')}`).then(r => r.json()).catch(() => []),
-                    fetch(`${SCRIPT_WEB_APP_URL}?sheet=${encodeURIComponent('Tools_Logs')}`).then(r => r.json()).catch(() => []),
-                    fetch(`${SCRIPT_WEB_APP_URL}?sheet=Tool_Certificates_Map`).then(r => r.json()).catch(() => ({}))
+                    fetch(`${SCRIPT_WEB_APP_URL}?sheet=${encodeURIComponent('Tools_Logs')}`).then(r => r.json()).catch(() => [])
                 ]);
 
                 mainStoreCatalog = normalizeInventoryRows(resMain);
@@ -557,7 +524,6 @@
                 sampleLogs = Array.isArray(resSamples) ? resSamples : [];
                 toolsMaster = Array.isArray(resToolsMaster) ? resToolsMaster.filter(t => t['Tool Name'] && t['Tool Name'].toString().trim() !== '') : [];
                 toolsLogs = Array.isArray(resToolsLogs) ? resToolsLogs : [];
-                certificatesMap = (resCerts && typeof resCerts === 'object' && !Array.isArray(resCerts)) ? resCerts : {};
 
                 updateNavBadges();
                 renderExpiryWarningSection();
@@ -597,6 +563,7 @@
                 sapQty: parseFloat(row['CumulativeQty']) || parseFloat(row['SAP Qty']) || 0,
                 physicalQty: row['Physical Stock'] !== undefined && row['Physical Stock'] !== '' ? parseFloat(row['Physical Stock']) : '',
                 location: row['Location'] || '',
+                issuedQty: (row['Issued Quantity'] !== undefined && row['Issued Quantity'] !== '' && row['Issued Quantity'] !== null) ? parseFloat(row['Issued Quantity']) : '',
                 remarks: row['Remarks'] || ''
             })).filter(item => item.itemNo !== '' && item.itemNo !== 'Item No.');
         }
@@ -656,7 +623,7 @@
                 console.error(err);
                 isLoading = false;
                 const tbody = document.getElementById('inventory-tbody');
-                tbody.innerHTML = `<tr><td colspan="11" class="p-8 text-center text-red-500 font-semibold">Connection failed! Please reload the page.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="12" class="p-8 text-center text-red-500 font-semibold">Connection failed! Please reload the page.</td></tr>`;
             }
         }
 
@@ -664,7 +631,7 @@
             const tbody = document.getElementById('inventory-tbody');
             tbody.innerHTML = `
                 <tr>
-                    <td colspan="11" class="py-16 px-6 text-left">
+                    <td colspan="12" class="py-16 px-6 text-left">
                         <div class="flex flex-col items-start justify-start gap-3">
                             <img src="loader.gif" alt="Loading..." class="w-40 h-40 md:w-56 md:h-56 object-contain">
                             <span class="text-sm md:text-base font-bold text-slate-700">Connecting to ${currentSheet}...</span>
@@ -695,7 +662,7 @@
             if (thDesc) thDesc.style.display = hideDescColumn ? 'none' : '';
 
             if (filteredData.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="11" class="p-8 text-center text-slate-500">No matching items found.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="12" class="p-8 text-center text-slate-500">No matching items found.</td></tr>';
                 return;
             }
 
@@ -766,6 +733,22 @@
                     }
                 }
 
+                const hasPhysicalStock = (item.physicalQty !== '' && !isNaN(item.physicalQty) && item.physicalQty > 0);
+                const hasPendingIssue = (item.issuedQty !== '' && !isNaN(item.issuedQty) && item.issuedQty > 0);
+                const issuedInputVal = hasPendingIssue ? item.issuedQty : '';
+                const issuedDisabledAttr = hasPhysicalStock ? '' : 'disabled';
+                const issuedInputClass = hasPhysicalStock
+                    ? 'w-20 border border-slate-300 rounded px-2 py-1 text-xs text-center font-semibold focus:ring-2 focus:ring-blue-500 focus:outline-none'
+                    : 'w-20 border border-slate-200 bg-slate-100 text-slate-400 rounded px-2 py-1 text-xs text-center cursor-not-allowed';
+
+                const actionBtnHtml = hasPendingIssue
+                    ? `<button id="btn-${item.id}" onclick="verifyAndDeductItem(${item.id})" class="bg-amber-600 hover:bg-amber-700 text-white text-xs px-3 py-1 rounded font-semibold shadow-sm transition">
+                           Verify
+                       </button>`
+                    : `<button id="btn-${item.id}" onclick="submitSingleItem(${item.id})" class="bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1 rounded font-medium shadow-sm transition">
+                           Submit
+                       </button>`;
+
                 tr.innerHTML = `
                     <td class="p-3 text-center text-slate-400 font-mono text-xs">${index + 1}</td>
                     <td class="p-3 text-slate-600 font-mono text-xs whitespace-nowrap">${item.srNo || '-'}</td>
@@ -776,13 +759,14 @@
                     <td class="p-3 text-right font-semibold text-blue-700">${item.sapQty}</td>
                     <td class="p-3 text-right font-semibold text-slate-700">${displayPhysicalQty}</td>
                     <td class="p-3 text-center">${statusBadge}</td>
-                    <td class="p-3">
-                        <input type="text" value="${item.remarks}" oninput="updateItemField(${item.id}, 'remarks', this.value)" placeholder="Remarks..." class="w-full border border-slate-300 rounded px-2 py-1 text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none">
-                    </td>
                     <td class="p-3 text-center">
-                        <button id="btn-${item.id}" onclick="submitSingleItem(${item.id})" class="bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1 rounded font-medium shadow-sm transition">
-                            Submit
-                        </button>
+                        <input type="number" min="0.01" step="any" value="${issuedInputVal}" ${issuedDisabledAttr} oninput="updateItemField(${item.id}, 'issuedQty', this.value)" placeholder="${hasPhysicalStock ? '0' : 'Locked'}" title="${hasPhysicalStock ? 'Enter Issued Qty' : 'Physical Stock is blank or 0'}" class="${issuedInputClass}">
+                    </td>
+                    <td class="p-3">
+                        <input type="text" value="${escapeAttr(item.remarks)}" oninput="updateItemField(${item.id}, 'remarks', this.value)" placeholder="Remarks..." class="w-full border border-slate-300 rounded px-2 py-1 text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                    </td>
+                    <td class="p-3 text-center whitespace-nowrap">
+                        ${actionBtnHtml}
                     </td>
                 `;
                 tbody.appendChild(tr);
@@ -871,34 +855,52 @@
             const item = inventoryData.find(i => i.id === id);
             if (!item) return;
 
+            const issuedVal = parseFloat(item.issuedQty);
+            const hasPhysical = (item.physicalQty !== '' && !isNaN(item.physicalQty) && item.physicalQty > 0);
+
+            if (!isNaN(issuedVal) && issuedVal > 0) {
+                if (!hasPhysical) {
+                    alert("Cannot issue: Available (Physical) Stock is blank or 0.");
+                    return;
+                }
+                if (issuedVal > item.physicalQty) {
+                    alert(`Issued Qty (${issuedVal}) cannot exceed Available Stock (${item.physicalQty}).`);
+                    return;
+                }
+            }
+
             const btn = document.getElementById(`btn-${id}`);
             if (btn) {
                 btn.innerText = "Saving...";
                 btn.disabled = true;
-                btn.className = "bg-amber-500 text-white text-xs px-3 py-1 rounded font-medium shadow-sm cursor-not-allowed";
+                btn.className = "bg-slate-500 text-white text-xs px-3 py-1 rounded font-medium shadow-sm cursor-not-allowed";
             }
 
             try {
                 await fetch(SCRIPT_WEB_APP_URL, {
                     method: 'POST',
                     mode: 'no-cors',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                     body: JSON.stringify({
-                        action: 'updateRemarks',
+                        action: 'savePendingIssue',
                         sheet: currentSheet,
                         itemNo: item.itemNo,
+                        issuedQty: (!isNaN(issuedVal) && issuedVal > 0) ? issuedVal : '',
                         remarks: item.remarks
                     })
                 });
 
-                if (btn) {
+                if (!isNaN(issuedVal) && issuedVal > 0) {
+                    item.issuedQty = issuedVal;
+                    renderTable();
+                } else if (btn) {
                     btn.innerText = "Saved ✓";
                     btn.className = "bg-emerald-600 text-white text-xs px-3 py-1 rounded font-medium shadow-sm";
                     setTimeout(() => {
                         btn.innerText = "Submit";
                         btn.disabled = false;
                         btn.className = "bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1 rounded font-medium shadow-sm transition";
-                    }, 2000);
+                    }, 1800);
                 }
             } catch (e) {
                 alert("Failed to update Google Sheet!");
@@ -906,6 +908,58 @@
                     btn.innerText = "Submit";
                     btn.disabled = false;
                     btn.className = "bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1 rounded font-medium shadow-sm transition";
+                }
+            }
+        }
+
+        async function verifyAndDeductItem(id) {
+            const item = inventoryData.find(i => i.id === id);
+            if (!item) return;
+
+            const issuedVal = parseFloat(item.issuedQty);
+            if (isNaN(issuedVal) || issuedVal <= 0) {
+                alert("No Issued Quantity pending for verification.");
+                return;
+            }
+
+            const password = prompt("Admin Verification: Enter password to confirm stock deduction:");
+            if (password === null) return;
+            if (!password.trim()) {
+                alert("Password is required.");
+                return;
+            }
+
+            const btn = document.getElementById(`btn-${id}`);
+            if (btn) {
+                btn.innerText = "Verifying...";
+                btn.disabled = true;
+                btn.className = "bg-slate-500 text-white text-xs px-3 py-1 rounded font-medium shadow-sm cursor-not-allowed";
+            }
+
+            try {
+                await fetch(SCRIPT_WEB_APP_URL, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({
+                        action: 'confirmStockDeduction',
+                        sheet: currentSheet,
+                        itemNo: item.itemNo,
+                        issuedQty: issuedVal,
+                        remarks: item.remarks,
+                        password: password.trim()
+                    })
+                });
+
+                setTimeout(async () => {
+                    await loadInventoryData();
+                }, 1500);
+            } catch (e) {
+                alert("Failed to verify stock deduction!");
+                if (btn) {
+                    btn.innerText = "Verify";
+                    btn.disabled = false;
+                    btn.className = "bg-amber-600 hover:bg-amber-700 text-white text-xs px-3 py-1 rounded font-semibold shadow-sm transition";
                 }
             }
         }
@@ -1180,7 +1234,7 @@
         }
 
         // =====================================================================
-        // MODULE 3: TOOLS TRACKING (EXPIRY ALERT, RENEW, CERT UPLOAD/DOWNLOAD)
+        // MODULE 3: TOOLS TRACKING (EXPIRY ALERT & RENEW)
         // =====================================================================
         function parseDateSafe(val) {
             if (!val) return null;
@@ -1245,10 +1299,6 @@
 
                 const safeName = escapeAttr(tool['Tool Name']);
                 const safeSerial = escapeAttr(tool['Serial No']);
-                const safeCode = escapeAttr(tool['Product/Item Code']);
-                const certKey = getCertKey(tool['Serial No'], tool['Product/Item Code']);
-                const hasCert = !!(certKey && certificatesMap[certKey] && certificatesMap[certKey].downloadUrl);
-
                 return `
                     <tr class="hover:bg-red-100/70 transition">
                         <td class="p-3 font-bold text-red-900">${tool['Tool Name'] || '-'}</td>
@@ -1257,111 +1307,13 @@
                         <td class="p-3 font-bold text-red-700">${formatDateDisplay(tool['Expiry Date'])}</td>
                         <td class="p-3">${statusLabel}</td>
                         <td class="p-3 text-center whitespace-nowrap">
-                            <div class="inline-flex items-center gap-1.5">
-                                <button onclick="openCertUploadModal('${safeName}', '${safeSerial}', '${safeCode}')" class="bg-slate-800 hover:bg-slate-900 text-white text-xs px-2.5 py-1.5 rounded-lg font-semibold shadow-sm transition">
-                                    ${hasCert ? '🔄 Replace Cert' : '📎 Upload Cert'}
-                                </button>
-                                <button onclick="renewToolExpiry('${safeName}', '${safeSerial}')" class="bg-red-700 hover:bg-red-800 text-white text-xs px-3 py-1.5 rounded-lg font-bold shadow-sm transition">
-                                    🔁 Renew
-                                </button>
-                            </div>
+                            <button onclick="renewToolExpiry('${safeName}', '${safeSerial}')" class="bg-red-700 hover:bg-red-800 text-white text-xs px-3 py-1.5 rounded-lg font-bold shadow-sm transition">
+                                🔁 Renew
+                            </button>
                         </td>
                     </tr>
                 `;
             }).join('');
-        }
-
-        function openCertUploadModal(toolName, serialNo, productCode) {
-            const certKey = getCertKey(serialNo, productCode);
-            const hasCert = !!(certKey && certificatesMap[certKey] && certificatesMap[certKey].downloadUrl);
-
-            certUploadTarget = { toolName, serialNo, productCode, certKey };
-            document.getElementById('cert-modal-title').textContent = hasCert ? '🔄 Replace Tool Certificate' : '📎 Upload Tool Certificate';
-            document.getElementById('cert-modal-tool-name').textContent = toolName || '-';
-            document.getElementById('cert-modal-serial').textContent = certKey || '-';
-            document.getElementById('cert-replace-notice').classList.toggle('hidden', !hasCert);
-            document.getElementById('btn-upload-cert').textContent = hasCert ? 'Replace in Drive' : 'Upload to Drive';
-            document.getElementById('cert-file-input').value = '';
-            document.getElementById('cert-upload-modal').classList.remove('hidden');
-        }
-
-        function closeCertUploadModal() {
-            document.getElementById('cert-upload-modal').classList.add('hidden');
-            certUploadTarget = null;
-        }
-
-        async function uploadCertificateToDrive() {
-            if (!certUploadTarget) return;
-            const fileInput = document.getElementById('cert-file-input');
-            if (!fileInput.files || !fileInput.files[0]) {
-                alert("Please select a PDF or image certificate file!");
-                return;
-            }
-            if (!certUploadTarget.certKey) {
-                alert("This tool has neither a Serial No nor a Product/Item Code to link the certificate.");
-                return;
-            }
-
-            const file = fileInput.files[0];
-            const btn = document.getElementById('btn-upload-cert');
-            btn.disabled = true;
-            btn.textContent = "Uploading...";
-
-            if (file.size > 4 * 1024 * 1024) {
-                alert("File size is too large (max 4 MB). Please compress or choose a smaller file.");
-                btn.disabled = false;
-                btn.textContent = "Upload to Drive";
-                return;
-            }
-
-            const reader = new FileReader();
-            reader.onload = async function() {
-                const resultStr = reader.result.toString();
-                const base64Data = resultStr.includes(',') ? resultStr.split(',')[1] : resultStr;
-                try {
-                    await fetch(SCRIPT_WEB_APP_URL, {
-                        method: 'POST',
-                        mode: 'no-cors',
-                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                        body: JSON.stringify({
-                            action: 'uploadCertificate',
-                            serialNo: certUploadTarget.serialNo,
-                            productCode: certUploadTarget.productCode,
-                            toolName: certUploadTarget.toolName,
-                            fileName: file.name,
-                            mimeType: file.type || 'application/pdf',
-                            base64Data: base64Data
-                        })
-                    });
-
-                    setTimeout(async () => {
-                        try {
-                            const res = await fetch(`${SCRIPT_WEB_APP_URL}?sheet=Tool_Certificates_Map`).then(r => r.json());
-                            if (res && typeof res === 'object' && !Array.isArray(res)) {
-                                certificatesMap = res;
-                            }
-                        } catch (ignore) {}
-                        renderExpiryWarningSection();
-                        renderToolsPendingTable();
-                        closeCertUploadModal();
-                        alert("Certificate saved to Google Drive (previous file moved to Trash if replaced)!");
-                    }, 1500);
-                } catch (e) {
-                    alert("Upload failed!");
-                } finally {
-                    btn.disabled = false;
-                    btn.textContent = "Upload to Drive";
-                }
-            };
-            reader.readAsDataURL(file);
-        }
-
-        function downloadCertificate(certKey) {
-            const key = (certKey || '').toString().trim();
-            const entry = certificatesMap[key];
-            if (entry && entry.downloadUrl) {
-                window.open(entry.downloadUrl, '_blank');
-            }
         }
 
         async function renewToolExpiry(toolName, serialNo) {
@@ -1405,23 +1357,21 @@
                     <td colspan="7" class="py-10 px-6 text-left">
                         <div class="flex flex-col items-start gap-2">
                             <img src="loader.gif" alt="Loading..." class="w-32 h-32 object-contain">
-                            <span class="text-sm font-bold text-slate-700">Loading Tools_Master, Tools_Logs & Certificates...</span>
+                            <span class="text-sm font-bold text-slate-700">Loading Tools_Master & Tools_Logs...</span>
                         </div>
                     </td>
                 </tr>`;
 
             try {
-                const [resMaster, resLogs, resCerts] = await Promise.all([
+                const [resMaster, resLogs] = await Promise.all([
                     fetch(`${SCRIPT_WEB_APP_URL}?sheet=${encodeURIComponent('Tools_Master')}`).then(r => r.json()),
-                    fetch(`${SCRIPT_WEB_APP_URL}?sheet=${encodeURIComponent('Tools_Logs')}`).then(r => r.json()),
-                    fetch(`${SCRIPT_WEB_APP_URL}?sheet=Tool_Certificates_Map`).then(r => r.json()).catch(() => ({}))
+                    fetch(`${SCRIPT_WEB_APP_URL}?sheet=${encodeURIComponent('Tools_Logs')}`).then(r => r.json())
                 ]);
 
                 toolsMaster = Array.isArray(resMaster)
                     ? resMaster.filter(t => (t['Tool Name'] || '').toString().trim() !== '')
                     : [];
                 toolsLogs = Array.isArray(resLogs) ? resLogs : [];
-                certificatesMap = (resCerts && typeof resCerts === 'object' && !Array.isArray(resCerts)) ? resCerts : {};
 
                 renderExpiryWarningSection();
                 renderToolsPendingTable();
@@ -1502,20 +1452,6 @@
 
             tbody.innerHTML = pendingTools.map(row => {
                 const logId = escapeAttr(row['Tool Log ID']);
-                const safeName = escapeAttr(row['Tool Name']);
-                const safeSerial = escapeAttr(row['Serial No']);
-                const safeCode = escapeAttr(row['Product/Item Code']);
-                const certKey = getCertKey(row['Serial No'], row['Product/Item Code']);
-                const hasCert = !!(certKey && certificatesMap[certKey] && certificatesMap[certKey].downloadUrl);
-
-                const downloadBtn = hasCert
-                    ? `<button onclick="downloadCertificate('${escapeAttr(certKey)}')" class="bg-sky-600 hover:bg-sky-700 text-white text-xs px-2.5 py-1.5 rounded-lg font-semibold shadow-sm transition">
-                           📄 Download Certificate
-                       </button>`
-                    : `<button disabled title="No certificate uploaded yet" class="bg-slate-200 text-slate-400 text-xs px-2.5 py-1.5 rounded-lg font-semibold cursor-not-allowed">
-                           📄 Download Certificate
-                       </button>`;
-
                 return `
                     <tr class="hover:bg-slate-50 transition">
                         <td class="p-3 font-bold text-slate-800">${row['Tool Name'] || '-'}</td>
@@ -1525,15 +1461,9 @@
                         <td class="p-3 font-semibold text-indigo-800">${row['Taken By'] || '-'}</td>
                         <td class="p-3 text-xs text-slate-600">${row['Details'] || '-'}</td>
                         <td class="p-3 text-center whitespace-nowrap">
-                            <div class="inline-flex items-center gap-1.5">
-                                ${downloadBtn}
-                                <button onclick="openCertUploadModal('${safeName}', '${safeSerial}', '${safeCode}')" title="${hasCert ? 'Replace Certificate' : 'Upload Certificate'}" class="bg-slate-700 hover:bg-slate-800 text-white text-xs px-2.5 py-1.5 rounded-lg font-semibold shadow-sm transition">
-                                    ${hasCert ? '🔄' : '📎'}
-                                </button>
-                                <button onclick="returnToolItem('${logId}')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-2.5 py-1.5 rounded-lg font-semibold shadow-sm transition">
-                                    ✓ Return
-                                </button>
-                            </div>
+                            <button onclick="returnToolItem('${logId}')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-3 py-1.5 rounded-lg font-semibold shadow-sm transition">
+                                ✓ Return
+                            </button>
                         </td>
                     </tr>
                 `;
