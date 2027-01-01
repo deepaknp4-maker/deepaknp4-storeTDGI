@@ -100,8 +100,8 @@
                 </div>
             </div>
 
-            <!-- Metrics Cards -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <!-- Metrics Cards (3 Cards: Total, Mismatch, Pending Verify) -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div onclick="resetFilters()" class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm cursor-pointer hover:border-slate-300 transition">
                     <p class="text-xs font-semibold text-slate-500 uppercase">Total Items (<span id="card-store-name">Main Store</span>)</p>
                     <p id="stat-total-items" class="text-3xl font-bold text-slate-800 mt-1">0</p>
@@ -109,10 +109,18 @@
                 
                 <div onclick="toggleMismatchFilter()" id="mismatch-card" class="bg-white p-4 rounded-xl border border-amber-200 shadow-sm cursor-pointer hover:bg-amber-50/50 transition">
                     <div class="flex justify-between items-center">
-                        <p class="text-xs font-semibold text-amber-700 uppercase">Discrepancies / Mismatch Items</p>
+                        <p class="text-xs font-semibold text-amber-700 uppercase">Discrepancies / Mismatch</p>
                         <span id="mismatch-badge" class="text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full font-medium hidden">Active Filter</span>
                     </div>
                     <p id="stat-discrepancy" class="text-3xl font-bold text-amber-600 mt-1">0</p>
+                </div>
+
+                <div onclick="togglePendingVerifyFilter()" id="verify-card" class="bg-white p-4 rounded-xl border border-orange-200 shadow-sm cursor-pointer hover:bg-orange-50/50 transition">
+                    <div class="flex justify-between items-center">
+                        <p class="text-xs font-semibold text-orange-700 uppercase">Pending Verify (Issued)</p>
+                        <span id="verify-badge" class="text-xs bg-orange-100 text-orange-800 px-2 py-0.5 rounded-full font-medium hidden">Active Filter</span>
+                    </div>
+                    <p id="stat-pending-verify" class="text-3xl font-bold text-orange-600 mt-1">0</p>
                 </div>
             </div>
 
@@ -184,7 +192,6 @@
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <!-- 1. Source Store -->
                     <div>
                         <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">1. Source Store *</label>
                         <select id="sample-source-store" onchange="handleSampleSourceChange()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-slate-50 font-semibold text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none">
@@ -193,7 +200,6 @@
                         </select>
                     </div>
 
-                    <!-- 2. Search & Choose Item -->
                     <div class="md:col-span-2 relative">
                         <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">2. Search Item (SR No, Item Code or Description) *</label>
                         <input type="text" id="sample-item-search" oninput="searchSampleCatalog()" onfocus="searchSampleCatalog()" placeholder="Type SR No (e.g. 515) or Item Name to select..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
@@ -201,7 +207,6 @@
                     </div>
                 </div>
 
-                <!-- Selected Item Preview Box -->
                 <div id="sample-selected-box" class="hidden bg-blue-50 border border-blue-200 p-3 rounded-lg flex flex-wrap justify-between items-center gap-2 text-sm">
                     <div>
                         <span class="text-xs font-bold bg-blue-600 text-white px-2 py-0.5 rounded mr-2" id="sel-sample-sr">SR: -</span>
@@ -328,14 +333,12 @@
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <!-- Search Tool from Tools_Master -->
                     <div class="relative">
                         <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">1. Search Tool Name / Serial No / Code *</label>
                         <input type="text" id="tool-search-input" oninput="searchToolsCatalog()" onfocus="searchToolsCatalog()" placeholder="Type tool name (e.g. abc meter, efg meter) or Serial No..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
                         <div id="tool-search-dropdown" class="hidden absolute z-30 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-xl max-h-60 overflow-y-auto divide-y divide-slate-100"></div>
                     </div>
 
-                    <!-- Selected Tool Details Preview -->
                     <div id="tool-selected-box" class="bg-slate-50 border border-slate-200 p-3 rounded-lg flex flex-col justify-center">
                         <span class="text-xs text-slate-400">No tool selected yet. Type to search from Tools_Master.</span>
                     </div>
@@ -419,11 +422,11 @@
         let toolsMaster = [];
         let toolsLogs = [];
 
-        // Keep WhatsApp numbers in memory only (no Excel column changes)
         let sampleWhatsAppMap = {};
         let toolWhatsAppMap = {};
 
         let showMismatchOnly = false;
+        let showPendingVerifyOnly = false;
         let isLoading = true;
         let currentSheet = 'Main Store';
         
@@ -662,7 +665,7 @@
             if (thDesc) thDesc.style.display = hideDescColumn ? 'none' : '';
 
             if (filteredData.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="12" class="p-8 text-center text-slate-500">No matching items found.</td></tr>';
+                tbody.innerHTML = `<tr><td colspan="12" class="p-8 text-center text-slate-500">${showPendingVerifyOnly ? 'No items pending verification in ' + currentSheet + '.' : 'No matching items found.'}</td></tr>`;
                 return;
             }
 
@@ -780,6 +783,11 @@
 
         function toggleMismatchFilter() {
             showMismatchOnly = !showMismatchOnly;
+            if (showMismatchOnly) {
+                showPendingVerifyOnly = false;
+                document.getElementById('verify-card').classList.remove('ring-2', 'ring-orange-500', 'bg-orange-50');
+                document.getElementById('verify-badge').classList.add('hidden');
+            }
             const card = document.getElementById('mismatch-card');
             const badge = document.getElementById('mismatch-badge');
             if (showMismatchOnly) {
@@ -792,12 +800,34 @@
             filterData();
         }
 
+        function togglePendingVerifyFilter() {
+            showPendingVerifyOnly = !showPendingVerifyOnly;
+            if (showPendingVerifyOnly) {
+                showMismatchOnly = false;
+                document.getElementById('mismatch-card').classList.remove('ring-2', 'ring-amber-500', 'bg-amber-50');
+                document.getElementById('mismatch-badge').classList.add('hidden');
+            }
+            const card = document.getElementById('verify-card');
+            const badge = document.getElementById('verify-badge');
+            if (showPendingVerifyOnly) {
+                card.classList.add('ring-2', 'ring-orange-500', 'bg-orange-50');
+                badge.classList.remove('hidden');
+            } else {
+                card.classList.remove('ring-2', 'ring-orange-500', 'bg-orange-50');
+                badge.classList.add('hidden');
+            }
+            filterData();
+        }
+
         function resetFilters() {
             showMismatchOnly = false;
+            showPendingVerifyOnly = false;
             revealedItems = {};
             selectedRowId = null;
             document.getElementById('mismatch-card').classList.remove('ring-2', 'ring-amber-500', 'bg-amber-50');
             document.getElementById('mismatch-badge').classList.add('hidden');
+            document.getElementById('verify-card').classList.remove('ring-2', 'ring-orange-500', 'bg-orange-50');
+            document.getElementById('verify-badge').classList.add('hidden');
             document.getElementById('search-input').value = '';
             document.getElementById('search-type').value = 'all';
             filterData();
@@ -828,7 +858,9 @@
                     isMismatch = (item.physicalQty !== item.sapQty);
                 }
 
-                return matchesSearch && (!showMismatchOnly || isMismatch);
+                const isPendingVerify = (item.issuedQty !== '' && !isNaN(item.issuedQty) && parseFloat(item.issuedQty) > 0);
+
+                return matchesSearch && (!showMismatchOnly || isMismatch) && (!showPendingVerifyOnly || isPendingVerify);
             });
 
             filteredData.sort((a, b) => {
@@ -842,13 +874,18 @@
 
         function updateStats() {
             let discrepancies = 0;
+            let pendingVerify = 0;
             inventoryData.forEach(item => {
                 if (item.physicalQty !== '' && !isNaN(item.physicalQty)) {
                     if (item.physicalQty !== item.sapQty) discrepancies++;
                 }
+                if (item.issuedQty !== '' && !isNaN(item.issuedQty) && parseFloat(item.issuedQty) > 0) {
+                    pendingVerify++;
+                }
             });
             document.getElementById('stat-total-items').textContent = inventoryData.length;
             document.getElementById('stat-discrepancy').textContent = discrepancies;
+            document.getElementById('stat-pending-verify').textContent = pendingVerify;
         }
 
         async function submitSingleItem(id) {
@@ -892,7 +929,8 @@
 
                 if (!isNaN(issuedVal) && issuedVal > 0) {
                     item.issuedQty = issuedVal;
-                    renderTable();
+                    updateStats();
+                    filterData();
                 } else if (btn) {
                     btn.innerText = "Saved ✓";
                     btn.className = "bg-emerald-600 text-white text-xs px-3 py-1 rounded font-medium shadow-sm";
